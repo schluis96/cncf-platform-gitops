@@ -1,0 +1,47 @@
+# Valores de Argo CD para cncf-lab. NO instalado todavía.
+# Chart: argo/argo-cd 10.20.2 (app v3.6.3). Ver docs/argocd/01-diseno.md
+# Instalación futura:
+#   helm upgrade --install argocd argo/argo-cd -n argocd --version 10.20.2 -f values-lab.yaml
+global:
+  domain: argocd.fibermancha.es
+
+configs:
+  params:
+    # argocd-server mantiene su propio TLS; NPM Plus termina TLS público y
+    # reenvía por HTTPS (no se desactiva TLS en ningún salto).
+    server.insecure: false
+
+  cm:
+    url: https://argocd.fibermancha.es
+    # Cuenta admin local solo para el arranque; poner a false tras validar SSO.
+    admin.enabled: true
+    exec.enabled: false
+    oidc.config: |
+      name: Keycloak
+      issuer: https://accesos.fibermancha.es/realms/fibermancha
+      clientID: argocd
+      # Secreto sincronizado desde OpenBao por External Secrets (Secret argocd-oidc-keycloak)
+      clientSecret: $argocd-oidc-keycloak:clientSecret
+      cliClientID: argocd-cli
+      requestedScopes: ["openid", "profile", "email", "groups"]
+      requestedIDTokenClaims:
+        groups:
+          essential: true
+
+  rbac:
+    # Mínimo privilegio: un usuario autenticado sin grupo no tiene permisos.
+    policy.default: ""
+    scopes: "[groups]"
+    policy.csv: |
+      g, argocd-admins, role:admin
+      g, argocd-readonly, role:readonly
+
+server:
+  service:
+    # Expuesto como NodePort 32443, que minikube ya publica en el host
+    # (consumido por el puente launchd, ver scripts/homelab/mac-bridge.sh)
+    type: NodePort
+    nodePortHttp: 32080
+    nodePortHttps: 32443
+  ingress:
+    enabled: false

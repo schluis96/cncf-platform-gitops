@@ -1,0 +1,9 @@
+# Nunca versionar secretos ni credenciales locales
+*.env
+.env*
+!.env.example
+.secrets/
+*.token
+*.pem
+*.key
+kubeconfig*
