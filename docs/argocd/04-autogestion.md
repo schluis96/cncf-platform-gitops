@@ -1,7 +1,7 @@
 # 04 · Transición del release Helm `argocd` a Argo CD self-managed
 
-Estado: **AppProject y Application aplicados (2026-11-30 17:41 CET), SIN primera sincronización** (ver §10).
-No se ha sincronizado nada, no se ha ejecutado
+Estado: **adopción completada (2026-11-30 17:51 CET)**. Application `argocd` en `Synced/Healthy`, sincronizada manualmente
+(ver §11), sin auto-sync, prune ni self-heal. No se ha ejecutado
 `helm uninstall` y los metadatos del release (`sh.helm.release.v1.argocd.v1/v2`) siguen intactos.
 No se ha tocado Keycloak, OpenBao, NPM Plus ni AdGuard.
 
@@ -216,3 +216,69 @@ SSA no elimina los campos que pertenecen a `argocd-server`.
   como pedía `docs/argocd-bootstrap.md`. Se ha usado solo para leer el diff por la API, con un port-forward en `127.0.0.1` y TLS verificado
   contra el certificado de `argocd-server` (sin `-k`).
 - La sesión no se pudo cerrar en el servidor (el logout devolvió 415); el token se borró localmente y caduca solo.
+
+## 11. Adopción: primera sincronización (2026-11-30)
+### Comprobaciones previas
+| Paso | Resultado |
+|---|---|
+| Commit `eafe8a0` (URL HTTPS, documentación) | Revisado sin secretos (la única coincidencia era el texto `github_pat_` del propio documento) y publicado en `origin/main` |
+| `origin/main` frente a lo aplicado | `spec`, anotaciones y finalizers de Application y AppProject **idénticos** al dry-run de los ficheros de `origin/main` |
+| Hard refresh | Revisiones `10.20.0` y `eafe8a0`; sin `ComparisonError` |
+| App Diff (repetido) | 45 recursos solo con `tracking-id`, 3 CRDs idénticas, **0 diferencias funcionales** |
+| Copia de seguridad `backup-202611301740` | `shasum -c` OK en 12 ficheros; YAML parseable; permisos `700/600`; manifiesto, values y Secrets de Helm idénticos al estado actual; restauración en dry-run server-side 48/48 |
+| Copia complementaria `backup-202611301747-presync` | `argocd-secret` tras la rotación de contraseña, Application y AppProject |
+| Sync en dry-run | 48/48 `Synced`, nada persistido |
+
+### Sincronizaciones
+1. **16:49:01–16:49:04 UTC**, `prune=false`, sin force, estrategia `apply`: 48/48 `serverside-applied`.
+   **Desviación:** la estrategia `apply` de Argo CD omite los hooks (`skipHooks=true` en el log del controller).
+   La elegí por error, pensando que solo controlaba `force`.
+2. **16:50:54–16:51:08 UTC**, sync correctivo, `prune=false`, sin force, estrategia `hook` (la de por defecto):
+   48/48 `Synced` más los hooks PreSync SA, Role, RoleBinding y Job `argocd-redis-secret-init`, todos `Succeeded`.
+   El Job registra "Password secret is configured properly". `argocd-redis` mantiene el mismo UID, resourceVersion y contenido.
+   SA, Role y RoleBinding del hook se recrearon (`BeforeHookCreation`), como estaba previsto.
+
+**Recomendación para futuros syncs:** usar la estrategia por defecto (`hook`). No usar `strategy.apply`.
+
+### Resultado
+- `Synced` / `Healthy`, historial con 2 despliegues de `10.20.0` + `eafe8a0`. `spec.syncPolicy.automated` sigue sin definir.
+- **Tracking:** 45 recursos con `argocd.argoproj.io/tracking-id`. Los 3 CRDs no lo tienen, por diseño (ver más abajo).
+  `argocd-controller` es ahora co-manager SSA junto a `helm`.
+- **Disponibilidad:** 7/7 workloads disponibles. La UI responde 200 con TLS verificado, la API v3.6.3 también, y el clúster `in-cluster` está `Successful`.
+- **Helm:** revisión 2 `deployed`. Los Secrets `sh.helm.release.v1.argocd.v1/v2` conservan UID, resourceVersion y payload (SHA-256 idéntico).
+- App Diff posterior: 48/48 idénticos.
+
+### Comparación con la línea base
+| Elemento | Antes | Después | Valoración |
+|---|---|---|---|
+| UID de los 7 pods | – | **idénticos** | sin recreación |
+| Reinicios | 0 | 0 | – |
+| UID de ReplicaSets y ControllerRevision | – | idénticos, `deployment.kubernetes.io/revision=1` | sin rollout |
+| `generation` StatefulSet | 1 | 1 | – |
+| `generation` de los 6 Deployments | 1 | **2** | **Diferencia esperada, no funcional:** el `spec` es idéntico. Kubernetes v1.37 incrementa la `generation` de un Deployment también cuando cambian sus **anotaciones**, porque se copian a los ReplicaSets (`pkg/registry/apps/deployment/strategy.go:118-123`). Los StatefulSets solo la incrementan si cambia el `spec`. La causa es la anotación `tracking-id`. El segundo sync no la volvió a incrementar |
+| Anotaciones de los ReplicaSets | – | heredan `tracking-id` del Deployment | inocuo: `isSelfReferencedObj` exige que coincidan grupo, tipo y nombre, así que Argo CD no los trata como recursos propios |
+| Pod `argocd-redis-secret-init-*` | – | `Succeeded` (pod del Job hook) | lo elimina el TTL del Job (60 s) |
+
+### Por qué los CRDs no tienen tracking (investigado, sin cambios)
+- En Argo CD v3.6.3, el repo-server **no añade la anotación de tracking a ningún CRD**
+  (`reposerver/repository/repository.go:1849`: `if q.AppLabelKey != "" && q.AppName != "" && !kube.IsCRD(target)`).
+  El controller solo la reaplica si corrige el namespace (`controller/state.go`, `NormalizeTargetObjects`), que no es el caso.
+- Por eso el estado objetivo coincide con el vivo (`Synced`), y aun así los CRDs se aplican en cada sync (`serverside-applied`),
+  porque se emparejan por GVK y nombre mientras sigan en el chart.
+- Implicación: si algún día desaparecen del chart, Argo CD no los identificará como propios. No los podará y tampoco los borrará en cascada.
+  Es coherente con `helm.sh/resource-policy: keep` y con el objetivo del riesgo R1.
+- **Decisión:** no se cambia su configuración. Añadir `Prune=false,Delete=false` sigue siendo una defensa adicional opcional, pero no es necesaria.
+
+### Credenciales
+- **Contraseña inicial de `admin` rotada** por la API (`PUT /api/v1/account/password`). Es una contraseña aleatoria de 32 caracteres
+  guardada en el Llavero de macOS (servicio `argocd-cncf-lab`, cuenta `admin`). Se escribió a través de la entrada estándar de `security -i`,
+  así que nunca apareció en los argumentos, la terminal, Git ni los logs.
+- Al cambiar la contraseña se actualiza `admin.passwordMtime`, y Argo CD rechaza los tokens emitidos antes de ese momento.
+  Comprobado: la sesión de prueba anterior al cambio devuelve **401**, y la contraseña inicial también **401**.
+  Así queda invalidado el token del 2026-11-30 que no se pudo cerrar.
+- `argocd-initial-admin-secret` se conserva (es un recurso huérfano y no se elimina), pero su contenido **ya no es válido**.
+  Argo CD recomienda borrarlo; es decisión del propietario.
+- El cambio de contraseña no genera diferencias (las claves de `argocd-secret` pertenecen a `argocd-server`).
+- El logout de la sesión usada para la adopción respondió 200, **pero el token sigue siendo aceptado**: Argo CD v3.6.3 no revoca
+  los tokens Bearer al hacer logout. El token solo existió en un fichero temporal con permisos 600, ya borrado, y caduca en 24 h.
+  Para invalidarlo de inmediato, basta con volver a rotar la contraseña (previsto al migrarla a Bitwarden).
