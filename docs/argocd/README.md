@@ -2,7 +2,7 @@
 
 Estado: Argo CD 3.6.3 instalado con Helm (release `argocd`, chart 10.20.0, revisión 2) con `scripts/bootstrap-argocd.sh`.
 La integración con el homelab (Keycloak, OpenBao, NPM Plus, AdGuard) sigue **pendiente de aprobación**.
-La transición a autogestión está **preparada pero sin aplicar**.
+La transición a autogestión está **aplicada sin sincronizar**: Application `argocd` en OutOfSync, solo por anotaciones de tracking.
 
 | Documento | Contenido |
 |---|---|

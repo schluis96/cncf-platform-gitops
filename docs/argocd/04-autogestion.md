@@ -1,6 +1,7 @@
 # 04 · Transición del release Helm `argocd` a Argo CD self-managed
 
-Estado: **preparado, sin aplicar**. No se ha creado la Application, no se ha sincronizado nada, no se ha ejecutado
+Estado: **AppProject y Application aplicados (2026-11-30 17:41 CET), SIN primera sincronización** (ver §10).
+No se ha sincronizado nada, no se ha ejecutado
 `helm uninstall` y los metadatos del release (`sh.helm.release.v1.argocd.v1/v2`) siguen intactos.
 No se ha tocado Keycloak, OpenBao, NPM Plus ni AdGuard.
 
@@ -30,7 +31,6 @@ La propuesta anterior `values-lab.yaml` (OIDC + NodePort, chart 10.20.2) **no es
 |---|---|
 | `bootstrap/argocd/self-managed/appproject.yaml` | AppProject `platform-bootstrap`: 2 orígenes, destino in-cluster/`argocd`, solo los tipos cluster-scoped del chart (CRD, ClusterRole, ClusterRoleBinding) |
 | `bootstrap/argocd/self-managed/application.yaml` | Application `argocd` con `spec.sources` (chart `argo-cd` 10.20.0 + `releaseName: argocd`, y Git con `ref: values` → `$values/bootstrap/argocd/values-default.yaml`) |
-| `scripts/argocd-repo-credentials.sh` | Registra la deploy key de solo lectura (simula por defecto; `APPLY=1` para aplicar) |
 
 Decisiones de la Application:
 - **Sin `syncPolicy.automated`**: no hay sync automático, prune ni self-heal. Toda sincronización es manual y selectiva.
@@ -92,33 +92,21 @@ Si aparece cualquier otra diferencia, **no se sincroniza**: se investiga antes (
 - Ningún Deployment cambia su plantilla de pod, así que **no hay reinicio de pods**.
 
 ## 6. Acceso al repositorio
-**Hallazgo:** `schluis96/cncf-platform-gitops` es actualmente **público** (`"private": false` en la API de GitHub),
-no privado. Hoy Argo CD podría leerlo por HTTPS sin credenciales.
-
-Como el objetivo es un repositorio privado, la Application usa SSH (`git@github.com:...`) y necesita:
-- **Deploy key de solo lectura**, que es el mínimo privilegio: un solo repositorio, sin escritura y sin identidad de usuario.
-  - Generarla fuera del repo: `ssh-keygen -t ed25519 -N '' -C argocd-cncf-lab -f ~/.config/cncf-lab/argocd-deploy-key`.
-  - Registrar el `.pub` en GitHub (*Settings → Deploy keys*) **sin** "Allow write access".
-  - `APPLY=1 scripts/argocd-repo-credentials.sh ~/.config/cncf-lab/argocd-deploy-key` crea un Secret de repositorio
-    acotado al proyecto `platform-bootstrap`. La clave viaja solo por tubería y nunca se escribe en Git.
-- **Verificación del host SSH:** `argocd-ssh-known-hosts-cm` ya trae las claves de `github.com`. He comprobado que sus huellas
-  (ED25519 `+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`, RSA `uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s`,
-  ECDSA `p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM`) coinciden con las publicadas por GitHub. **No** se desactiva la verificación.
-- El repositorio Helm oficial es público y va por HTTPS: no necesita credenciales.
-- Más adelante, la clave puede pasar a OpenBao y sincronizarse con ESO, igual que el secreto OIDC.
-
-Alternativa: una GitHub App instalada solo en este repositorio con `Contents: read-only`. Usa tokens de corta duración y
-URL HTTPS, pero su configuración es más compleja. Si el repositorio sigue siendo público, basta con cambiar las dos URL a
-`https://github.com/schluis96/cncf-platform-gitops.git` y no hace falta ningún Secret.
-
-Nota: siendo público, `docs/` expone nombres e IP internas del homelab. No son secretos, pero conviene tenerlo en cuenta.
+**Decisión (2026-11-30):** el repositorio `schluis96/cncf-platform-gitops` se mantiene **público**.
+- Las dos fuentes usan HTTPS **sin credenciales**: `https://argoproj.github.io/argo-helm` y `https://github.com/schluis96/cncf-platform-gitops.git`.
+  No existe ningún Secret de repositorio y el AppProject solo admite esas dos URL.
+- La validación TLS hacia GitHub se mantiene, con la CA del sistema de la imagen de Argo CD.
+- Consecuencia: cualquiera puede leer el repositorio. **Nunca** se versionan secretos (`.gitignore` y la revisión de §10),
+  y `docs/` expone nombres e IP internas del homelab, que no son secretos.
+- Si en el futuro pasa a ser privado: una deploy key de solo lectura con URL SSH (las huellas de `github.com` en
+  `argocd-ssh-known-hosts-cm` ya están verificadas) o una GitHub App con `Contents: read-only`, con el Secret entregado por OpenBao y ESO.
 
 ## 7. Procedimiento (cuando se apruebe)
 1. Commit y push de estos manifiestos a `main`. La Application lee `values-default.yaml` desde `origin/main`.
-2. Crear y registrar la deploy key (§6). Si el repositorio sigue público, cambiar las URL a HTTPS.
+2. (Sin credenciales: repositorio público por HTTPS, §6.)
 3. Copia de seguridad (§9, paso 0).
 4. `kubectl apply -f bootstrap/argocd/self-managed/appproject.yaml`
-5. `APPLY=1 scripts/argocd-repo-credentials.sh <clave>`. Comprobar en *Settings → Repositories* que la conexión es `Successful`.
+5. (Sin Secret de repositorio.)
 6. `kubectl apply -f bootstrap/argocd/self-managed/application.yaml`. **No** sincronizar todavía.
 7. Revisar el diff en la UI (*App Diff*) o con `argocd app diff argocd` (el CLI no está instalado en el Mac).
    **Abortar** (borrar solo la Application, §9-A) si aparece cualquier diferencia distinta de `tracking-id`, si algún recurso
@@ -160,7 +148,6 @@ chmod -R go-rwx "$B"
 ```bash
 kubectl -n argocd delete application argocd   # sin finalizer: NO borra recursos
 kubectl -n argocd delete appproject platform-bootstrap
-kubectl -n argocd delete secret repo-cncf-platform-gitops
 ```
 Las anotaciones `tracking-id` que queden son inofensivas para Helm. Helm continúa en la revisión 2.
 
@@ -179,3 +166,53 @@ recrear con `kubectl apply --server-side -f "$B/crds.yaml"`, o con el paso B; de
 
 **D · Metadatos de Helm dañados:**
 `kubectl apply --server-side -f "$B/helm-release-secrets.yaml"`. No se borran en ningún paso de este procedimiento.
+
+## 10. Ejecución del 2026-11-30 (hasta antes de la primera sincronización)
+### Revisión de información sensible (archivos versionados e historial)
+4 commits (`175c9e8`, `ef0d8b1`, `011b6ca`, `03f814a`) y los 23 ficheros que han existido en algún momento. Se ha revisado con `git grep` sobre todas las revisiones:
+- **Sin coincidencias:** claves privadas o certificados PEM, tokens de GitHub (`ghp_`, `github_pat_`), AWS, OpenBao (`hvs.`), JWT, Slack, OpenAI y Google,
+  cadenas base64 largas, y asignaciones `password|secret|token|api_key|client_secret` con valor.
+- **Falsos positivos:** `STORE_SECRET=1` y `APPLY=1` (indicadores de los scripts). `scripts/homelab/.env.example` tiene todos sus valores vacíos.
+- **Ficheros con nombres sensibles:** solo `external-secret-oidc.yaml`, que es una referencia y no contiene ningún valor.
+- **Autor de los commits:** dirección `noreply` de GitHub.
+- **Información no secreta, pero pública:** IP y nombres internos del homelab en `docs/` y `scripts/homelab/`.
+
+### Copia de seguridad
+`~/.config/cncf-lab/backup-202611301740/` (directorio `700`, ficheros `600`, `SHA256SUMS`). Contiene:
+- values de usuario y values efectivos de la revisión 2, manifiesto (48 objetos), hooks e historial;
+- los 2 Secrets del release Helm, `argocd-secret`, `argocd-redis` y `argocd-initial-admin-secret`;
+- los 3 CRDs, los ConfigMaps, ClusterRoles/Bindings, los objetos Argo previos y un inventario (63 objetos).
+
+### Aplicación
+- `kubectl apply --server-side --field-manager=cncf-lab-bootstrap` de `appproject.yaml` y `application.yaml`, con las URL HTTPS y sin Secret de repositorio.
+- La Application queda **sin `automated`**, **sin finalizers** y sin `operation`.
+
+### Generación de manifiestos
+- `sourceTypes: [Helm, ""]`. Revisiones resueltas: chart `10.20.0` y Git `03f814a`.
+- El repo-server genera **52 manifiestos** (48 recursos y 4 hooks). Sin `ComparisonError`.
+
+### App Diff completo
+Obtenido con `GET /api/v1/applications/argocd/managed-resources`, comparando `normalizedLiveState` con `predictedLiveState` (ServerSideDiff).
+| Resultado | Recursos |
+|---|---|
+| `OutOfSync`: única diferencia `+ metadata.annotations["argocd.argoproj.io/tracking-id"]` | 45: 6 Deployments, 1 StatefulSet, 8 ConfigMaps, 2 Secrets, 6 Services, 6 ServiceAccounts, 6 Roles, 6 RoleBindings, 2 ClusterRoles, 2 ClusterRoleBindings |
+| `Synced`, sin diferencias | 3 CRDs: el estado objetivo que genera Argo CD no les añade `tracking-id` (observado; causa no investigada) |
+| Hooks (`PreSync`), marcados `requiresPruning` | SA, Role y RoleBinding `argocd-redis-secret-init` que creó Helm. Con prune desactivado no se tocan; en el sync se recrean por `BeforeHookCreation` |
+| Huérfanos (solo aviso) | `argocd-initial-admin-secret`, `argocd-redis`, `sh.helm.release.v1.argocd.v1`, `sh.helm.release.v1.argocd.v2`, AppProjects `default` y `platform-bootstrap`, Application `argocd` |
+
+Cifras: 45 líneas añadidas, **0 eliminadas**. Comparando el JSON de cada recurso sin la anotación de tracking, los 45 son idénticos.
+En `argocd-secret`, las claves vivas y las previstas coinciden (`admin.password`, `admin.passwordMtime`, `server.secretkey`, `tls.crt`, `tls.key`):
+SSA no elimina los campos que pertenecen a `argocd-server`.
+
+**Diferencias funcionales respecto al despliegue actual: ninguna.**
+
+### Comprobación de que no se ha alterado nada
+- Pods con el mismo UID y 0 reinicios; `generation` sin cambios en Deployments y StatefulSet.
+- Helm sigue en la revisión 2 `deployed` y conserva los Secrets `sh.helm.release.v1.argocd.v1/v2`.
+- `argocd-server` sin `tracking-id`.
+
+### Observaciones
+- La contraseña inicial de `admin` (`argocd-initial-admin-secret`) **sigue siendo válida**: no se ha cambiado tras el primer acceso,
+  como pedía `docs/argocd-bootstrap.md`. Se ha usado solo para leer el diff por la API, con un port-forward en `127.0.0.1` y TLS verificado
+  contra el certificado de `argocd-server` (sin `-k`).
+- La sesión no se pudo cerrar en el servidor (el logout devolvió 415); el token se borró localmente y caduca solo.
