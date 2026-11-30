@@ -1,5 +1,7 @@
 # Argo CD bootstrap para Minikube cncf-lab (6 vCPU / 10 GiB RAM).
-# Chart oficial argo-helm/argo-cd; versión fijada en scripts/bootstrap-argocd.sh.
+# Chart oficial argo-helm/argo-cd 10.20.0; versión fijada en scripts/bootstrap-argocd.sh y en
+# bootstrap/argocd/self-managed/application.yaml (deben coincidir).
+# ÚNICA fuente de verdad de los valores personalizados (no son los defaults del chart).
 # Límites moderados para dejar recursos al sistema y a las cargas del laboratorio.
 
 global:

@@ -18,6 +18,12 @@ command -v python3 >/dev/null || fail "python3 no está instalado (se usa para l
 context="$(kubectl config current-context)"
 [[ "$context" == "$EXPECTED_CONTEXT" ]] || fail "contexto activo '$context'; se esperaba '$EXPECTED_CONTEXT'"
 kubectl cluster-info >/dev/null || fail "el API server del contexto '$EXPECTED_CONTEXT' no responde"
+# Tras la transición a autogestión, Argo CD es el único que modifica este release.
+# Helm queda solo como vía de recuperación explícita (docs/argocd/04-autogestion.md).
+if kubectl -n "$NAMESPACE" get applications.argoproj.io "$RELEASE" >/dev/null 2>&1 \
+   && [[ "${ALLOW_HELM_RECOVERY:-0}" != 1 ]]; then
+  fail "la Application '$RELEASE' gestiona este release; sincroniza desde Argo CD o usa ALLOW_HELM_RECOVERY=1 (recuperación)"
+fi
 server_version="$(kubectl version -o json | python3 -c 'import json,sys; print(json.load(sys.stdin)["serverVersion"]["gitVersion"])')"
 [[ "$server_version" =~ ^v?1\.([0-9]+) ]] && (( BASH_REMATCH[1] >= 25 )) || \
   fail "Kubernetes $server_version no cumple el mínimo del chart (1.25)"

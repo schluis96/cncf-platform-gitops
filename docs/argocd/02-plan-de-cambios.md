@@ -15,8 +15,9 @@ Los pasos están ordenados por dependencias.
 | 7 | NPM Plus | Proxy host con HTTPS forzado, HSTS, websockets, lista de acceso LAN y upstream `https://192.168.190.29:8443` | `npm-argocd.sh` | Borrar el proxy host |
 | 8 | Revocación | Deshabilitar `lab-automation` en Keycloak, revocar el token de bootstrap de OpenBao y borrar `~/.config/cncf-lab/homelab.env` | manual | n/a |
 
-**Fuera de alcance en esta fase:** instalar External Secrets Operator y Argo CD. Cuando toque:
-ESO → `kubectl apply -f bootstrap/argocd/manifests/external-secret-oidc.yaml` → `helm upgrade --install ... -f values-lab.yaml`.
+**Fuera de alcance en esta fase:** instalar External Secrets Operator y activar OIDC. Cuando toque:
+ESO → `kubectl apply -f bootstrap/argocd/manifests/external-secret-oidc.yaml` → fusionar `docs/argocd/propuestas/values-oidc-nodeport.yaml`
+en `bootstrap/argocd/values-default.yaml` mediante PR → sync manual de la Application `argocd` (ver 04-autogestion.md).
 Hasta que exista argocd-server, el paso 7 devolverá 502, y es lo esperado.
 
 ## Accesos necesarios (mínimos, temporales)

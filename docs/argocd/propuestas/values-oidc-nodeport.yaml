@@ -1,7 +1,8 @@
-# Valores de Argo CD para cncf-lab. NO instalado todavía.
-# Chart: argo/argo-cd 10.20.2 (app v3.6.3). Ver docs/argocd/01-diseno.md
-# Instalación futura:
-#   helm upgrade --install argocd argo/argo-cd -n argocd --version 10.20.2 -f values-lab.yaml
+# PROPUESTA, no consumida por Helm ni por Argo CD.
+# Fuente de verdad única: bootstrap/argocd/values-default.yaml.
+# Cuando toque activar OIDC y la publicación vía NPM, estas claves se fusionan en ese
+# fichero mediante PR, y Argo CD se sincroniza a mano (docs/argocd/04-autogestion.md).
+# Versión del chart: la fijada en la Application (10.20.0).
 global:
   domain: argocd.fibermancha.es
 

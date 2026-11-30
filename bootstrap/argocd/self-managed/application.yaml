@@ -1,0 +1,38 @@
+# Application que adopta el release Helm "argocd" existente (revisión 2, chart 10.20.0).
+# Modo transición: SIN sync automático, SIN prune y SIN self-heal. Toda sincronización es manual.
+# NO aplicar hasta completar los pasos previos de docs/argocd/04-autogestion.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+  annotations:
+    # Diff calculado por el API server (dry-run SSA). Respeta los campos que pertenecen a otros
+    # managers (p. ej. claves que argocd-server añade a argocd-secret) y aplica los defaults.
+    argocd.argoproj.io/compare-options: ServerSideDiff=true
+  # IMPORTANTE: sin "resources-finalizer.argocd.argoproj.io". Con ese finalizer, borrar esta
+  # Application borraría en cascada el propio Argo CD.
+spec:
+  project: platform-bootstrap
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-cd
+      targetRevision: 10.20.0
+      helm:
+        releaseName: argocd
+        valueFiles:
+          - $values/bootstrap/argocd/values-default.yaml
+    - repoURL: git@github.com:schluis96/cncf-platform-gitops.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    # "automated" omitido a propósito: no hay sync automático, prune ni self-heal.
+    syncOptions:
+      - ServerSideApply=true        # CRD applicationsets ~1,5 MB: no cabe en last-applied (256 KiB)
+      - CreateNamespace=false       # el namespace lo crea el bootstrap, no esta Application
+      - FailOnSharedResource=true   # aborta si otra Application ya gestiona algún recurso
+      - PruneLast=true
+      - Validate=true

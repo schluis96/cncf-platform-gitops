@@ -18,7 +18,7 @@
 | Mac → 192.168.49.2:8443 | **no** alcanzable (driver docker) |
 | `docker ps` (nodo minikube) | puertos publicados solo en 127.0.0.1, incluido 32443 |
 | Cortafuegos de macOS | desactivado |
-| `helm template` con `values-lab.yaml` (chart 10.20.2) | renderiza correctamente; NodePorts 32080 y 32443 |
+| `helm template` con la propuesta `values-oidc-nodeport.yaml` (chart 10.20.2) | renderiza correctamente; NodePorts 32080 y 32443 |
 | `bash -n scripts/homelab/*.sh` | sintaxis correcta |
 
 ## Pendientes
