@@ -18,14 +18,8 @@ controller:
       cpu: 250m
       memory: 512Mi
 dex:
-  enabled: true
-  resources:
-    limits:
-      cpu: 250m
-      memory: 384Mi
-    requests:
-      cpu: 50m
-      memory: 128Mi
+  # Login SSO directo contra Keycloak (oidc.config); Dex no hace falta.
+  enabled: false
 global:
   domain: argocd.internal.fibermancha.es
   networkPolicy:
@@ -75,6 +69,21 @@ server:
     type: LoadBalancer
 # --- Secretos: ninguno definido en Helm; todos vienen de OpenBao vía External Secrets ---
 configs:
+  cm:
+    admin.enabled: true   # cuenta local de emergencia; contraseña en OpenBao + Bitwarden
+    oidc.config: |
+      name: Keycloak
+      issuer: https://accesos.fibermancha.es/realms/fibermancha
+      clientID: argocd
+      # Referencia al Secret creado por ExternalSecret/argocd-oidc-keycloak (OpenBao)
+      clientSecret: $argocd-oidc-keycloak:clientSecret
+      requestedScopes: ["openid", "profile", "email", "groups"]
+      enablePKCEAuthentication: true
+  rbac:
+    scopes: "[groups, email]"
+    policy.default: ""
+    policy.csv: |
+      g, infra-admins, role:admin
   secret:
     # El chart crea solo el esqueleto vacío de argocd-secret; ExternalSecret/argocd-secret
     # (creationPolicy: Merge) añade admin.password, admin.passwordMtime y server.secretkey
