@@ -6,6 +6,7 @@ namespace: shiftgo
 resources:
   - configmap.yaml
   - postgres.yaml
+  - pg-backup.yaml
   - mailpit.yaml
   - backend.yaml
   - frontend.yaml
