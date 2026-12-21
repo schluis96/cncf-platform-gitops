@@ -1,0 +1,17 @@
+config:
+  log.level: info
+  registries:
+  - api_url: https://ghcr.io
+    credentials: pullsecret:argocd/ghcr-auth
+    name: GitHub Container Registry
+    ping: true
+    prefix: ghcr.io
+extraArgs:
+- --interval=2m
+resources:
+  limits:
+    cpu: 200m
+    memory: 256Mi
+  requests:
+    cpu: 25m
+    memory: 64Mi

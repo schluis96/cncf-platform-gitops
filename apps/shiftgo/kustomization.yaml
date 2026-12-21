@@ -4,6 +4,7 @@ kind: Kustomization
 namespace: shiftgo
 
 resources:
+  - external-secrets.yaml
   - configmap.yaml
   - postgres.yaml
   - pg-backup.yaml

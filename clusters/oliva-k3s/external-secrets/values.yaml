@@ -1,0 +1,15 @@
+# External Secrets Operator 3.0.0 en oliva-k3s (namespace external-secrets).
+# helm upgrade --install external-secrets external-secrets/external-secrets -n external-secrets \
+#   --create-namespace --version 3.0.0 -f clusters/oliva-k3s/external-secrets/values.yaml
+installCRDs: true
+serviceMonitor:
+  enabled: true
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 256Mi}
+webhook:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+certController:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}

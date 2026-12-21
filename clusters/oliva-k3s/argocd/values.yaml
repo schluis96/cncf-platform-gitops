@@ -1,0 +1,85 @@
+applicationSet:
+  enabled: true
+  replicas: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+controller:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1536Mi
+    requests:
+      cpu: 250m
+      memory: 512Mi
+dex:
+  enabled: true
+  resources:
+    limits:
+      cpu: 250m
+      memory: 384Mi
+    requests:
+      cpu: 50m
+      memory: 128Mi
+global:
+  domain: argocd.internal.fibermancha.es
+  networkPolicy:
+    create: false
+notifications:
+  enabled: true
+  resources:
+    limits:
+      cpu: 250m
+      memory: 384Mi
+    requests:
+      cpu: 50m
+      memory: 128Mi
+redis:
+  resources:
+    limits:
+      cpu: 250m
+      memory: 384Mi
+    requests:
+      cpu: 50m
+      memory: 128Mi
+redis-ha:
+  enabled: false
+repoServer:
+  replicas: 1
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1536Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+server:
+  ingress:
+    enabled: false
+  replicas: 1
+  resources:
+    limits:
+      cpu: 500m
+      memory: 768Mi
+    requests:
+      cpu: 100m
+      memory: 256Mi
+  service:
+    annotations:
+      lbipam.cilium.io/ips: 192.168.100.50
+    type: LoadBalancer
+# --- Secretos: ninguno definido en Helm; todos vienen de OpenBao vía External Secrets ---
+configs:
+  secret:
+    # El chart crea solo el esqueleto vacío de argocd-secret; ExternalSecret/argocd-secret
+    # (creationPolicy: Merge) añade admin.password, admin.passwordMtime y server.secretkey
+    # desde kv/k8s/oliva-k3s/argocd/admin. Argo CD sigue pudiendo escribir tls.crt/tls.key.
+    createSecret: true
+# Sin Job generador de contraseña de Redis: ExternalSecret/argocd-redis la trae de OpenBao.
+redisSecretInit:
+  enabled: false
