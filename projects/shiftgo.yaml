@@ -1,0 +1,60 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: shiftgo
+  namespace: argocd
+spec:
+  description: Aplicación ShiftGo (AIBUS Turnos)
+  sourceRepos:
+    - https://github.com/schluis96/cncf-platform-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: shiftgo
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: shiftgo
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: shiftgo
+  source:
+    repoURL: https://github.com/schluis96/cncf-platform-gitops.git
+    targetRevision: main
+    path: apps/shiftgo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: shiftgo
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=false
+      - ServerSideApply=true
+---
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: shiftgo
+  namespace: argocd
+spec:
+  commonUpdateSettings:
+    updateStrategy: digest
+    platforms:
+      - linux/amd64
+    pullSecret: pullsecret:argocd/ghcr-auth
+  writeBackConfig:
+    method: argocd
+  applicationRefs:
+    - namePattern: shiftgo
+      images:
+        - alias: backend
+          imageName: ghcr.io/schluis96/shiftgo-backend:latest
+        - alias: frontend
+          imageName: ghcr.io/schluis96/shiftgo-frontend:latest

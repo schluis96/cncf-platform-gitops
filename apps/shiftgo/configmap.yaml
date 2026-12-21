@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shiftgo-config
+  namespace: shiftgo
+data:
+  POSTGRES_DB: aibus
+  POSTGRES_USER: aibus
+  NODE_ENV: production
+  PORT: "3000"
+  TZ: Europe/Madrid
+  APP_TIMEZONE: Europe/Madrid
+  JWT_ACCESS_TTL: 15m
+  REFRESH_TOKEN_DAYS: "30"
+  COOKIE_SECURE: "true"
+  PUBLIC_URL: https://shiftgo.internal.fibermancha.es
+  ADMIN_EMAIL: admin@aibus.es
+  DEMO_GENERATE: "true"
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_SECURE: "false"
+  SMTP_FROM: AIBUS Turnos <turnos@aibus.es>
