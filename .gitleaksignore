@@ -1,0 +1,2 @@
+# Empty BAO_TOKEN followed by BAO_KV_MOUNT=kv in the original example.
+ef0d8b17465cd0687a6559e65a4407aa0471a63b:scripts/homelab/.env.example:generic-api-key:13
