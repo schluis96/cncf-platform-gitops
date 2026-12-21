@@ -3,7 +3,7 @@
 #   --create-namespace --version 3.0.0 -f clusters/oliva-k3s/external-secrets/values.yaml
 installCRDs: true
 serviceMonitor:
-  enabled: true
+  enabled: false  # sin Prometheus Operator en el clúster; scrapea el Prometheus del CT 112
 resources:
   requests: {cpu: 10m, memory: 64Mi}
   limits: {memory: 256Mi}
